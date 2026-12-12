@@ -1,111 +1,184 @@
+# Garage door controller: Olimex ESP32-POE-ISO on the garage carrier board.
+#
+# Hardware: https://github.com/jbunting/garage-control-board (v1.0). The board
+# is a DIN-rail carrier the Olimex plugs into. Each door has its own
+# opto-isolated, bus-powered Security+ 2.0 channel (TLP293 TX + RX optos), wired
+# at the wall-button red/white terminals. There is no obstruction wire;
+# obstruction comes from the opener's status frames.
+#
+#   Door    | Carrier ref     | TX GPIO | RX GPIO | UART
+#   --------+-----------------+---------+---------+-----
+#   1 Jeep  | J101 / U101-102 | GPIO4   | GPIO36  | 0
+#   2 Van   | J201 / U201-202 | GPIO32  | GPIO39  | 1
+#   3 Toy   | J301 / U301-302 | GPIO33  | GPIO35  | 2
+#
+# GPIO5/13/16 are free on the carrier. The Olimex BUT1 (GPIO34) and its
+# Ethernet pins are untouched.
+substitutions:
+  name: "garage-doors"
+  friendly_name: "Garage Doors"
+
+packages:
+  willowbird-core: !include
+    file: common/core.yaml
+  willowbird-ota: !include
+    file: common/cicd.yaml
+
 external_components:
   - source:
       type: git
-      url: https://github.com/ratgdo/esphome-ratgdo
-      # renovate: datasource=github-releases depName=ratgdo/esphome-ratgdo versioning=loose
-      ref: v1691
-    refresh: 1s
+      url: https://github.com/jbunting/esphome-gdo
+      # renovate: datasource=github-releases depName=jbunting/esphome-gdo
+      # Pre-release pinned by hand: invert_tx / invert_rx first ship in
+      # 2026.11.0. Renovate skips pre-releases, so move this to 2026.11.0 once
+      # it is released.
+      ref: 2026.11.0-rc2
+    components: [secplus_gdo]
+    refresh: 1d
 
 esphome:
-  name: garage-doors
-  friendly_name: Garage Doors
+  min_version: 2025.11.0
 
 esp32:
-  board: esp32-s3-devkitc-1
+  board: esp32-poe-iso
+  framework:
+    # secplus_gdo requires esp-idf.
+    type: esp-idf
+
+# PoE only, so the network is Ethernet (LAN8720 on the Olimex).
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO17
+    mode: CLK_OUT
+  phy_addr: 0
+  power_pin:
+    number: GPIO12
+    ignore_strapping_warning: true
+
+# A classic ESP32 has exactly three UARTs and all three drive doors, so the
+# serial console is off (UART0 is remapped to door 1). Logs are still on the
+# API and the web UI. The first flash over the Olimex USB port still works:
+# the ROM bootloader runs before UART0 is remapped. After that, update over OTA.
+logger:
+  baud_rate: 0
 
 safe_mode:
 
 preferences:
   flash_write_interval: 1min
 
-text_sensor:
-  - platform: version
-    name: "Firmware Version"
-
-# Enable logging
-logger:
+api:
+  encryption:
 
 web_server:
   port: 80
   local: true
+  sorting_groups:
+    - id: info_group
+      name: "Device Information"
+      sorting_weight: 10
+    - id: device_control_group
+      name: "Device Controls"
+      sorting_weight: 20
 
 prometheus:
 
-# Enable Home Assistant API
-api:
-  encryption:
+text_sensor:
+  - platform: ethernet_info
+    ip_address:
+      name: "IP Address"
+      icon: mdi:ip-network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 10
+    mac_address:
+      name: "MAC Address"
+      icon: mdi:network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 20
 
-ota:
-  - platform: esphome
-
-# Remove this once we add ethernet.
-# WiFi is provisioned at bootstrap via improv/captive portal — credentials are
-# never baked into the image. See scripts/push.sh.
-wifi:
-  ap:
-    ssid: rescue-garage-doors
-
-captive_portal:
-
-improv_serial:
-
-# ethernet:
-#   type: W5500
-#   clk_pin: GPIO13
-#   mosi_pin: GPIO11
-#   miso_pin: GPIO12
-#   cs_pin: GPIO14
-#   interrupt_pin: GPIO10
-#   reset_pin: GPIO9
-output:
-  - id: warning_led_output
-    platform: gpio
-    pin: GPIO10
+sensor:
+  - platform: uptime
+    name: "Uptime"
+    icon: mdi:timer-outline
+    web_server:
+      sorting_group_id: info_group
+      sorting_weight: 30
 
 button:
   - platform: restart
-    name: "Garage Door Restart"
+    name: "Restart"
     id: restart_button
+    icon: mdi:restart
+    web_server:
+      sorting_group_id: device_control_group
+      sorting_weight: 10
+  - platform: safe_mode
+    name: "Safe Mode Boot"
+    web_server:
+      sorting_group_id: device_control_group
+      sorting_weight: 20
+
+# --- Security+ 2.0 openers (jbunting/esphome-gdo) ---
+#
+# One hub per UART. gdolib routes each UART to the pins below through the GPIO
+# matrix. Every uart_num is explicit because all three UARTs are used.
+#
+# Carrier polarity: TX is NOT inverted, RX IS inverted.
+#   TX: the GPIO sinks the opto LED from +3V3, so GPIO low = LED on = bus pulled
+#       low. Same for both TX options on the carrier (direct opto, or the
+#       jumper-selected MOSFET fallback), so the jumpers never change this.
+#   RX: bus high lights the RX opto, which pulls the GPIO low.
+# Never set invert_uart: true here. It flips TX too and holds every bus low.
+#
+# No door moves at boot: until gdolib claims a TX pin it is an input held high
+# by the carrier's 10k pull-up (LED off, bus released), and a non-inverted UART
+# idles high too.
+secplus_gdo:
+  - id: gdo_jeep
+    uart_num: 0
+    tx_pin: GPIO4
+    rx_pin: GPIO36
+    invert_tx: false
+    invert_rx: true
+  - id: gdo_van
+    uart_num: 1
+    tx_pin: GPIO32
+    rx_pin: GPIO39
+    invert_tx: false
+    invert_rx: true
+  - id: gdo_toy
+    uart_num: 2
+    tx_pin: GPIO33
+    rx_pin: GPIO35
+    invert_tx: false
+    invert_rx: true
+
+cover:
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_jeep
+    name: Jeep
+    device_class: garage
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_van
+    name: Van
+    device_class: garage
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_toy
+    name: Toy
+    device_class: garage
 
 light:
-  - id: warning_led
-    platform: binary
-    output: warning_led_output
-    effects:
-      - strobe:
-    internal: true
-
-ratgdo:
-    id: gdo_toy
-    input_gdo_pin: GPIO21
-    output_gdo_pin: GPIO16
-    input_obst_pin: none
-
-binary_sensor:
-  - platform: gpio
-    pin: GPIO15
-    id: temp
-
-# packages:
-  # jeep_garage_door: !include
-  #   file: common/garage-door.yaml
-  #   vars: 
-  #     id: jeep
-  #     name: Jeep
-  #     output_pin: GPIO36
-  #     input_pin: GPIO37
-  # van_garage_door: !include
-  #   file: common/ratgdo-door.yaml
-  #   vars: 
-  #     id: van
-  #     name: Van
-  #     output_pin: GPIO1
-  #     input_pin: GPIO2
-  # toy_garage_door: !include
-  #   file: common/ratgdo-door.yaml
-  #   vars: 
-  #     id: toy
-  #     name: Toy
-  #     output_pin: GPIO16
-  #     input_pin: GPIO21
-
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_jeep
+    name: Jeep Light
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_van
+    name: Van Light
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_toy
+    name: Toy Light
