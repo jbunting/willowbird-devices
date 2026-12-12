@@ -1,0 +1,33 @@
+# Network: wired Ethernet on the Olimex ESP32-POE-ISO (LAN8720 PHY).
+#
+# One of the two network packages a device includes (the other is
+# wifi-captive-portal.yaml). An ESP32 can't run ethernet: and wifi: together,
+# so include exactly one.
+#
+# The including device must define the web_server sorting group "info_group".
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO17
+    mode: CLK_OUT
+  phy_addr: 0
+  power_pin:
+    number: GPIO12
+    ignore_strapping_warning: true
+
+text_sensor:
+  - platform: ethernet_info
+    ip_address:
+      name: "IP Address"
+      icon: mdi:ip-network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 10
+    mac_address:
+      name: "MAC Address"
+      icon: mdi:network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 20
