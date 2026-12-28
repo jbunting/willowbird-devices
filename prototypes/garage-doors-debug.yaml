@@ -6,7 +6,8 @@
 #     the Jeep opener just isn't controlled.
 #   - UART0 goes back to the serial console at 115200 on the Olimex USB port.
 #     That also brings back Improv Serial for WiFi setup (common/wifi.yaml).
-#     Bluetooth Improv is left out to keep things simple.
+#     Bluetooth Improv is ALSO on (as in the normal build), with BUT1 as its
+#     authorizer, and both log what they do.
 #   Plus heap / reset-reason debug sensors.
 #
 # Flash:   scripts/push.sh bootstrap prototypes/garage-doors-debug.yaml /dev/cu.<port>
@@ -43,6 +44,16 @@ external_components:
 
 esphome:
   min_version: 2025.11.0
+  # gdolib logs through ESP-IDF, not the ESPHome logger, so `logs:` can't
+  # quiet it. Start with the door logs off; the "Door Logs" switch turns
+  # them back on, up to the framework's compiled log level (ERROR by
+  # default). Useful once the board is on the carrier with a door wired.
+  on_boot:
+    priority: 800
+    then:
+      - lambda: |-
+          esp_log_level_set("gdolib-1", ESP_LOG_NONE);
+          esp_log_level_set("gdolib-2", ESP_LOG_NONE);
 
 esp32:
   board: esp32-poe-iso
@@ -57,6 +68,56 @@ logger:
   baud_rate: 115200
 
 safe_mode:
+
+# Bluetooth Improv, same as the normal build (common/wifi-improv-ble.yaml),
+# plus logging. It only runs while there is no working WiFi: use the
+# "Forget WiFi" button below (or erase the flash) to get back to that state.
+esp32_ble:
+  name: ${name}
+
+esp32_improv:
+  authorizer: improv_button
+  on_start:
+    - logger.log: "Improv BLE: started (advertising)"
+  on_stop:
+    - logger.log: "Improv BLE: stopped"
+  on_provisioning:
+    - logger.log: "Improv BLE: provisioning"
+  on_provisioned:
+    - logger.log: "Improv BLE: provisioned"
+  on_state:
+    - logger.log:
+        format: "Improv BLE: state=%d error=%d"
+        args: ["(int) state", "(int) error"]
+
+# Olimex BUT1, the Improv authorizer. Each press and release is logged.
+binary_sensor:
+  - platform: gpio
+    id: improv_button
+    name: "Setup Button"
+    pin:
+      number: GPIO34
+      inverted: true
+      mode: INPUT
+    on_press:
+      - logger.log: "BUT1 pressed: Improv BLE authorized for 1 min"
+    on_release:
+      - logger.log: "BUT1 released"
+
+switch:
+  - platform: template
+    name: "Door Logs"
+    id: door_logs
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: |-
+          esp_log_level_set("gdolib-1", ESP_LOG_INFO);
+          esp_log_level_set("gdolib-2", ESP_LOG_INFO);
+    turn_off_action:
+      - lambda: |-
+          esp_log_level_set("gdolib-1", ESP_LOG_NONE);
+          esp_log_level_set("gdolib-2", ESP_LOG_NONE);
 
 preferences:
   flash_write_interval: 1min
@@ -111,6 +172,13 @@ debug:
   update_interval: 60s
 
 button:
+  # Wipes saved settings, including WiFi, and reboots. With no WiFi saved the
+  # board starts Bluetooth Improv and the rescue hotspot again.
+  - platform: factory_reset
+    name: "Forget WiFi (factory reset)"
+    web_server:
+      sorting_group_id: device_control_group
+      sorting_weight: 30
   - platform: restart
     name: "Restart"
     id: restart_button
