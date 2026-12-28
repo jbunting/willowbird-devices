@@ -10,7 +10,10 @@
 # light or lock command. The protocol is forced to Security+ 2.0, so the
 # Security+ 1.0 probing the normal build does is skipped.
 #
-# Every 10 s each door logs:
+# Every 10 s each door logs totals since boot:
+#   tx pin     falling edges on the ESP32's own TX pin. About 50 per packet.
+#              0 or stuck = the firmware isn't sending. Climbing while "ours"
+#              stays 0 = the pin moves but the TX opto doesn't pull the bus low.
 #   ours       packets heard with our own client id: the echo of what we sent.
 #              0 = the TX stage isn't pulling the bus low enough to see.
 #   theirs     packets from the opener or wall control. Status is cmd 081.
@@ -42,7 +45,9 @@ external_components:
   - source:
       type: git
       url: https://github.com/jbunting/esphome-gdo
-      ref: 2026.12.0-rc1
+      # Unreleased: 2026.12.0-rc1 plus the gdolib fix that stops one unanswered
+      # packet from blocking every later transmission.
+      ref: f3cb2408fa251ff3c5748154929769853d1f4f05
     components: [secplus_gdo]
     refresh: 1d
 
@@ -59,6 +64,9 @@ esphome:
             if (hub->handle() != nullptr)
               gdo_set_protocol(hub->handle(), GDO_PROTOCOL_SEC_PLUS_V2);
           }
+          gdo_tx_test::door1.watch_tx(GPIO_NUM_4);
+          gdo_tx_test::door2.watch_tx(GPIO_NUM_32);
+          gdo_tx_test::door3.watch_tx(GPIO_NUM_33);
 
 esp32:
   board: esp32-poe-iso
@@ -69,6 +77,9 @@ esp32:
 logger:
   level: DEBUG
   baud_rate: 0
+  # Hide the "Synced: false" lines; the summary says whether a door is synced.
+  logs:
+    secplus_gdo: WARN
 
 safe_mode:
 

@@ -109,6 +109,9 @@ template<typename F> void for_each_packet(const std::vector<int32_t> &raw, F &&f
 }  // namespace gdo_tx_test
 
 #ifdef USE_ESP32
+#include "driver/gpio.h"
+#include "esp_attr.h"
+#include "hal/gpio_ll.h"
 #include "gdo.h"
 #include "esphome/core/log.h"
 
@@ -117,6 +120,18 @@ namespace gdo_tx_test {
 class Monitor {
  public:
   Monitor(const char *name) : name_(name) {}
+
+  // Counts falling edges on an output pin without disturbing the output.
+  void watch_tx(gpio_num_t pin) {
+    esp_err_t err = gpio_install_isr_service(0);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)  // INVALID_STATE = already installed
+      ESP_LOGE("txtest", "%s: no GPIO interrupts: %s", this->name_, esp_err_to_name(err));
+    gpio_ll_input_enable(&GPIO, pin);
+    gpio_set_intr_type(pin, GPIO_INTR_NEGEDGE);
+    err = gpio_isr_handler_add(pin, &Monitor::on_edge_, this);
+    if (err != ESP_OK)
+      ESP_LOGE("txtest", "%s: can't watch the TX pin: %s", this->name_, esp_err_to_name(err));
+  }
 
   void feed(const std::vector<int32_t> &raw, gdo_handle_t gdo) {
     this->bursts_++;
@@ -146,8 +161,8 @@ class Monitor {
     gdo_status_t status{};
     if (gdo != nullptr)
       gdo_get_status(gdo, &status);
-    ESP_LOGI("txtest", "%s: synced=%s bursts=%" PRIu32 " ours=%" PRIu32 " theirs=%" PRIu32 " (last cmd %03x) undecoded=%" PRIu32,
-             this->name_, status.synced ? "yes" : "no", this->bursts_, this->ours_.count, this->theirs_.count,
+    ESP_LOGI("txtest", "%s: synced=%s tx pin edges=%" PRIu32 " bursts=%" PRIu32 " ours=%" PRIu32 " theirs=%" PRIu32 " (last cmd %03x) undecoded=%" PRIu32,
+             this->name_, status.synced ? "yes" : "no", (uint32_t) this->tx_edges_, this->bursts_, this->ours_.count, this->theirs_.count,
              this->last_cmd_, this->bad_);
     if (this->ours_.count)
       ESP_LOGI("txtest", "%s:   our echo:  lows off by %+.0f us (%+.0f..%+.0f)", this->name_, this->ours_.mean(),
@@ -158,13 +173,17 @@ class Monitor {
     if (this->ours_.count && this->theirs_.count)
       ESP_LOGI("txtest", "%s:   so our lows on the bus are about %+.0f us off", this->name_,
                this->ours_.mean() - this->theirs_.mean());
-    *this = Monitor(this->name_);
   }
 
  protected:
-  // The first two undecodable bursts per report, first 24 widths only.
+  static void IRAM_ATTR on_edge_(void *arg) {
+    auto *self = static_cast<Monitor *>(arg);
+    self->tx_edges_ = self->tx_edges_ + 1;
+  }
+
+  // The first few undecodable bursts since boot, first 24 widths only.
   void log_raw_(const std::vector<int32_t> &t) {
-    if (this->bad_ > 2)
+    if (this->bad_ > 5)
       return;
     char buf[200];
     size_t len = 0;
@@ -175,6 +194,7 @@ class Monitor {
   }
 
   const char *name_;
+  volatile uint32_t tx_edges_{0};
   uint32_t bursts_{0};
   uint32_t bad_{0};
   uint16_t last_cmd_{0};
