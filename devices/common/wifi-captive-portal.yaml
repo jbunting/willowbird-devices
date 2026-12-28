@@ -1,0 +1,49 @@
+# Network: WiFi, provisioned through the fallback hotspot's captive portal.
+#
+# For devices that can't use Improv Serial (common/wifi.yaml) because every
+# hardware UART is taken and the logger's baud_rate is 0. Credentials are still
+# never baked into the image: on first boot there is no network configured, so
+# the device starts the "rescue-${name}" hotspot. Join it from a phone or
+# laptop, pick the home network in the captive portal page (or browse to
+# http://192.168.4.1), and the credentials are saved to the device's flash.
+# The hotspot comes back if the saved network can't be reached for a minute.
+#
+# One of the two network packages a device includes (the other is
+# olimex-poe-iso-ethernet.yaml). An ESP32 can't run ethernet: and wifi:
+# together, so include exactly one.
+#
+# The including device must define the web_server sorting group "info_group".
+wifi:
+  ap:
+    ssid: rescue-${name}
+
+captive_portal:
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      icon: mdi:ip-network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 10
+    mac_address:
+      name: "MAC Address"
+      icon: mdi:network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 20
+    ssid:
+      name: "WiFi SSID"
+      icon: mdi:wifi
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 25
+
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    web_server:
+      sorting_group_id: info_group
+      sorting_weight: 26

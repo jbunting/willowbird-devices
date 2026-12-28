@@ -23,6 +23,12 @@ packages:
     file: common/core.yaml
   willowbird-ota: !include
     file: common/cicd.yaml
+  # Network. Pick exactly one (an ESP32 can't run Ethernet and WiFi together).
+  # WiFi for now, until the Ethernet run to the garage exists. To go back to
+  # wired: comment out the wifi line and uncomment the ethernet line, flash
+  # once over WiFi OTA, then move the board to PoE.
+  network: !include common/wifi-captive-portal.yaml
+  # network: !include common/olimex-poe-iso-ethernet.yaml
 
 external_components:
   - source:
@@ -45,23 +51,12 @@ esp32:
     # secplus_gdo requires esp-idf.
     type: esp-idf
 
-# PoE only, so the network is Ethernet (LAN8720 on the Olimex).
-ethernet:
-  type: LAN8720
-  mdc_pin: GPIO23
-  mdio_pin: GPIO18
-  clk:
-    pin: GPIO17
-    mode: CLK_OUT
-  phy_addr: 0
-  power_pin:
-    number: GPIO12
-    ignore_strapping_warning: true
-
 # A classic ESP32 has exactly three UARTs and all three drive doors, so the
 # serial console is off (UART0 is remapped to door 1). Logs are still on the
-# API and the web UI. The first flash over the Olimex USB port still works:
-# the ROM bootloader runs before UART0 is remapped. After that, update over OTA.
+# API and the web UI. This also rules out Improv Serial, so WiFi is provisioned
+# through the captive portal (see common/wifi-captive-portal.yaml). The first
+# flash over the Olimex USB port still works: the ROM bootloader runs before
+# UART0 is remapped. After that, update over OTA.
 logger:
   baud_rate: 0
 
@@ -85,21 +80,6 @@ web_server:
       sorting_weight: 20
 
 prometheus:
-
-text_sensor:
-  - platform: ethernet_info
-    ip_address:
-      name: "IP Address"
-      icon: mdi:ip-network-outline
-      web_server:
-        sorting_group_id: info_group
-        sorting_weight: 10
-    mac_address:
-      name: "MAC Address"
-      icon: mdi:network-outline
-      web_server:
-        sorting_group_id: info_group
-        sorting_weight: 20
 
 sensor:
   - platform: uptime
