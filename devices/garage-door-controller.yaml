@@ -40,10 +40,10 @@ external_components:
       type: git
       url: https://github.com/jbunting/esphome-gdo
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
-      # Pre-release pinned by hand: invert_tx / invert_rx first ship in
-      # 2026.11.0. Renovate skips pre-releases, so move this to 2026.11.0 once
-      # it is released.
-      ref: 2026.11.0-rc2
+      # Pre-release pinned by hand: 2026.12.0 is the first version that builds on
+      # ESPHome 2026.12 (ESP-IDF 6). Renovate skips pre-releases, so move this to
+      # 2026.12.0 once it is released.
+      ref: 2026.12.0-rc1
     components: [secplus_gdo]
     refresh: 1d
 
