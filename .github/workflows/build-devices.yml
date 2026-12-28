@@ -127,7 +127,9 @@ jobs:
           # keeps pulling the exact build it was pinned to.
           url="https://github.com/${{ github.repository }}/releases/download/${VERSION}/${name}.bin"
           md5=$(md5sum "dist/${name}.bin" | cut -d' ' -f1)
-          manifest="dist/${name}-manifest.json"
+          # Devices look for <esphome name>-manifest.json (common/cicd.yaml), and
+          # the build dir is named after the esphome name, not the YAML file.
+          manifest="dist/$(basename "$build_dir")-manifest.json"
           {
             printf '{\n'
             printf '  "name": "%s",\n' "$name"
