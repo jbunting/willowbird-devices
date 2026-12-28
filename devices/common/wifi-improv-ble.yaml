@@ -1,0 +1,28 @@
+# Network: WiFi, provisioned over Improv via Bluetooth, with the captive-portal
+# hotspot kept as a backup.
+#
+# For devices that can't use Improv Serial (common/wifi.yaml) because every
+# hardware UART is taken and the logger's baud_rate is 0. Credentials are still
+# never baked into the image: they are sent once over Bluetooth and stored in
+# flash. Improv is only offered while the device has no working WiFi, so it
+# also covers re-provisioning after a network change.
+#
+# Provision from Home Assistant (it discovers the device under Settings >
+# Devices & services), the ESPHome app, or https://www.improv-wifi.com in Chrome
+# on a machine with Bluetooth.
+#
+# vars:
+#   improv_authorizer  id of a binary_sensor that must be pressed to allow
+#                      provisioning (it opens a 1 minute window), or "none".
+#
+# One of the network packages a device includes. Pick exactly one: an ESP32
+# can't run ethernet: and wifi: together, and Improv needs wifi:.
+packages:
+  wifi: !include wifi-captive-portal.yaml
+
+esp32_ble:
+  # Bluetooth device name; 20 characters at most.
+  name: ${name}
+
+esp32_improv:
+  authorizer: ${improv_authorizer}
