@@ -34,11 +34,10 @@ external_components:
   - source:
       type: git
       url: https://github.com/jbunting/esphome-gdo
-      # renovate: datasource=github-releases depName=jbunting/esphome-gdo
-      # Pre-release pinned by hand: invert_tx / invert_rx first ship in
-      # 2026.11.0. Renovate skips pre-releases, so move this to 2026.11.0 once
-      # it is released.
-      ref: 2026.11.0-rc2
+      # TEMPORARY: unmerged esphome-gdo PR 5, which pins gdolib PR 2 (IDF 6
+      # moved driver/uart.h out of the `driver` component; ESPHome 2026.12.x
+      # builds on IDF 6.1). Move to the next esphome-gdo -rc tag once merged.
+      ref: ee2b126c9f4ab688aaf79da36af1369417cc60cf
     components: [secplus_gdo]
     refresh: 1d
 
