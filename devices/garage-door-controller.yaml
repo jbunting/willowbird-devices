@@ -43,7 +43,9 @@ external_components:
       # Pre-release pinned by hand: 2026.12.0 is the first version that builds on
       # ESPHome 2026.12 (ESP-IDF 6). Renovate skips pre-releases, so move this to
       # 2026.12.0 once it is released.
-      ref: 2026.12.0-rc1
+      # TEMPORARY: esphome-gdo's stale-break TX fix, not released yet. Without it one
+      # unanswered packet stops all later transmissions.
+      ref: f3cb2408fa251ff3c5748154929769853d1f4f05
     components: [secplus_gdo]
     refresh: 1d
 
