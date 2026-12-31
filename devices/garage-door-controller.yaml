@@ -42,7 +42,7 @@ external_components:
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
       # Test pin: 2026.12.0-rc2 plus gdolib's sync retry fixes. Move this to the
       # release that contains them before merging.
-      ref: 0dec32e1ecf5845587c621bdb17dbbc7fe4a0203
+      ref: 947c6771b5c1d2f71d2d450101906a1499fda216
     components: [secplus_gdo]
     refresh: 1d
 
