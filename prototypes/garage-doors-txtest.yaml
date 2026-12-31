@@ -45,9 +45,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jbunting/esphome-gdo
-      # Unreleased: 2026.12.0-rc1 plus the gdolib fix that stops one unanswered
-      # packet from blocking every later transmission.
-      ref: f3cb2408fa251ff3c5748154929769853d1f4f05
+      ref: 2026.12.0-rc2
     components: [secplus_gdo]
     refresh: 1d
 
