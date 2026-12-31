@@ -40,16 +40,25 @@ external_components:
       type: git
       url: https://github.com/jbunting/esphome-gdo
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
-      # Pre-release pinned by hand: 2026.12.0-rc2 is the first version that keeps
-      # transmitting after an unanswered packet. It builds on ESPHome 2026.12
-      # (ESP-IDF 6). Renovate skips pre-releases, so move this to 2026.12.0 once
-      # it is released.
-      ref: 2026.12.0-rc2
+      # Test pin: 2026.12.0-rc2 plus gdolib's sync retry fixes. Move this to the
+      # release that contains them before merging.
+      ref: 0dec32e1ecf5845587c621bdb17dbbc7fe4a0203
     components: [secplus_gdo]
     refresh: 1d
 
 esphome:
   min_version: 2025.11.0
+  on_boot:
+    # After the hubs' setup() (800), before their first loop() starts gdolib.
+    # All three openers are Security+ 2.0. Without this gdolib spends its first
+    # 7.5 s probing for 1.0, where stray bytes can be taken for a 1.0 opener.
+    priority: 500
+    then:
+      - lambda: |-
+          for (auto *hub : {id(gdo_jeep), id(gdo_van), id(gdo_toy)}) {
+            if (hub->handle() != nullptr)
+              gdo_set_protocol(hub->handle(), GDO_PROTOCOL_SEC_PLUS_V2);
+          }
 
 esp32:
   board: esp32-poe-iso
