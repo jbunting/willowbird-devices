@@ -167,6 +167,27 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
 
+# One status line per door. A synced door logs nothing by itself, not even on a
+# light press, so without this a healthy log looks the same as a dead one.
+# "sent" is the rolling code; it goes up by one for every command sent.
+interval:
+  - interval: 15s
+    then:
+      - lambda: |-
+          auto report = [](const char *name, secplus_gdo::GDOHub *hub) {
+            gdo_status_t s;
+            if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK) {
+              ESP_LOGW("doors", "%s: driver not running", name);
+              return;
+            }
+            ESP_LOGI("doors", "%s: synced=%s door=%s light=%s sent=%u", name, YESNO(s.synced),
+                     gdo_door_state_to_string(s.door), gdo_light_state_to_string(s.light),
+                     (unsigned) s.rolling_code);
+          };
+          report("Jeep", id(gdo_jeep));
+          report("Van", id(gdo_van));
+          report("Toy", id(gdo_toy));
+
 cover:
   - platform: secplus_gdo
     secplus_gdo_id: gdo_jeep
