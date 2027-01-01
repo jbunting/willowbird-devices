@@ -40,9 +40,10 @@ external_components:
       type: git
       url: https://github.com/jbunting/esphome-gdo
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
-      # Test pin: 2026.12.0-rc2 plus gdolib's sync retry fixes. Move this to the
+      # Test pin: 2026.12.0-rc2 plus the sync, rolling
+      # code and plug swap fixes. Move this to the
       # release that contains them before merging.
-      ref: ea6b23403fadeae2cf0534c80de06020cc78bc61
+      ref: 3c41b12660ecbf87c31b3d853588ccd04876fa35
     components: [secplus_gdo]
     refresh: 1d
 
@@ -154,27 +155,26 @@ secplus_gdo:
     rx_pin: GPIO36
     invert_tx: false
     invert_rx: true
-    trace: true  # temporary: finding the light delay
   - id: gdo_van
     uart_num: 1
     tx_pin: GPIO32
     rx_pin: GPIO39
     invert_tx: false
     invert_rx: true
-    trace: true  # temporary: finding the light delay
   - id: gdo_toy
     uart_num: 2
     tx_pin: GPIO33
     rx_pin: GPIO35
     invert_tx: false
     invert_rx: true
-    trace: true  # temporary: finding the light delay
 
+# For a log of every command and packet, add 'trace: true' to a hub above.
+#
 # One status line per door. A synced door logs nothing by itself, not even on a
 # light press, so without this a healthy log looks the same as a dead one.
 # "sent" is the rolling code; it goes up by one for every command sent.
 interval:
-  - interval: 15s
+  - interval: 1min
     then:
       - lambda: |-
           auto report = [](const char *name, secplus_gdo::GDOHub *hub) {
