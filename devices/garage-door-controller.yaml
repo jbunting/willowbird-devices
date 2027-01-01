@@ -43,7 +43,7 @@ external_components:
       # Test pin: 2026.12.0-rc2 plus the sync, rolling
       # code and plug swap fixes. Move this to the
       # release that contains them before merging.
-      ref: 5e9089ea003fcd87b1bbba045f197237b8489eb5
+      ref: 4ca64e614f06ed662665d754b3ef60882ae98303
     components: [secplus_gdo]
     refresh: 1d
 
@@ -194,19 +194,23 @@ interval:
           report("Van", id(gdo_van));
           report("Toy", id(gdo_toy));
 
+# assumed_state keeps both arrows on the web page usable on a partly open door.
 cover:
   - platform: secplus_gdo
     secplus_gdo_id: gdo_jeep
     name: Jeep
     device_class: garage
+    assumed_state: true
   - platform: secplus_gdo
     secplus_gdo_id: gdo_van
     name: Van
     device_class: garage
+    assumed_state: true
   - platform: secplus_gdo
     secplus_gdo_id: gdo_toy
     name: Toy
     device_class: garage
+    assumed_state: true
 
 light:
   - platform: secplus_gdo
