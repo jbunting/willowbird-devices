@@ -60,6 +60,10 @@ scripts/push.sh logs <device> [target]      # stream logs
 `.yaml`. `<target>` is a serial port or a network host/IP; omit it to let
 ESPHome prompt.
 
+Network logs come from the device's web server, not the Home Assistant API.
+Home Assistant sets the API encryption key at runtime, so plain `esphome logs`
+doesn't have it and reconnects forever.
+
 ### Secrets never live in the firmware
 
 WiFi credentials are **not** baked into images (a CI lint blocks `!secret` in

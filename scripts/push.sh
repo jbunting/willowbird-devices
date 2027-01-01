@@ -39,6 +39,29 @@ require() { command -v "$1" >/dev/null 2>&1 || die "'$1' not found on PATH"; }
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; }
 
+# Run ESPHome through esphome_cli.py, which reads network logs from the device's
+# web server when the API key was set at runtime. It needs the Python that
+# ESPHome is installed in, which is often not the `python3` on PATH.
+run_esphome() {
+  local bin py
+  bin="$(command -v esphome)"
+  while [ -L "$bin" ]; do
+    py="$(readlink "$bin")"
+    case "$py" in /*) bin="$py" ;; *) bin="$(dirname "$bin")/$py" ;; esac
+  done
+  for py in "$(dirname "$bin")/python3" \
+            "$(LC_ALL=C sed -n '1s/^#! *\(\/[^ ]*\).*/\1/p' "$bin" 2>/dev/null)" \
+            python3; do
+    case "$py" in ""|*/sh|*/bash|*/env) continue ;; esac
+    if "$py" -c 'import esphome' >/dev/null 2>&1; then
+      "$py" "$SCRIPT_DIR/esphome_cli.py" "$@"
+      return
+    fi
+  done
+  echo "warning: can't find ESPHome's Python; network logs may not connect" >&2
+  esphome "$@"
+}
+
 # Resolve a device argument to a config path.
 resolve_config() {
   local arg="$1"
@@ -72,9 +95,9 @@ cmd_flash() {
   local cfg; cfg="$(resolve_config "$device")"
   # Dev build: version=dev, auto_update=false are the config defaults.
   if [ -n "$target" ]; then
-    esphome run "$cfg" --device "$target"
+    run_esphome run "$cfg" --device "$target"
   else
-    esphome run "$cfg"
+    run_esphome run "$cfg"
   fi
 }
 
@@ -83,7 +106,7 @@ cmd_ota() {
   [ -n "$device" ] && [ -n "$target" ] || die "usage: $0 ota <device> <target>"
   require esphome
   local cfg; cfg="$(resolve_config "$device")"
-  esphome run "$cfg" --device "$target"
+  run_esphome run "$cfg" --device "$target"
 }
 
 cmd_provision() {
@@ -97,10 +120,10 @@ cmd_bootstrap() {
   local cfg; cfg="$(resolve_config "$device")"
   # First flash must go over USB serial — a fresh device has no network.
   if [ -n "$port" ]; then
-    esphome run "$cfg" --device "$port"
+    run_esphome run "$cfg" --device "$port"
   else
     echo "No port given — ESPHome will prompt. Pick the USB serial device."
-    esphome run "$cfg"
+    run_esphome run "$cfg"
   fi
   # Then send WiFi over Improv so it lands in flash, not in the image.
   echo "Flash complete — provisioning WiFi over Improv Serial ..."
@@ -113,9 +136,9 @@ cmd_logs() {
   require esphome
   local cfg; cfg="$(resolve_config "$device")"
   if [ -n "$target" ]; then
-    esphome logs "$cfg" --device "$target"
+    run_esphome logs "$cfg" --device "$target"
   else
-    esphome logs "$cfg"
+    run_esphome logs "$cfg"
   fi
 }
 
