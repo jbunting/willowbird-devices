@@ -38,7 +38,7 @@ external_components:
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
       # Test pin: 2026.12.0-rc2 plus the fixes in esphome-gdo PR 7. Move this to
       # the release that contains them before merging.
-      ref: 5d9703876f19eb3916b98e27b779f34ec3d444a4
+      ref: 11ae91ecb1e44d86658c0744080c658001c20094
     components: [secplus_gdo]
     refresh: 1d
 
@@ -220,6 +220,7 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
+    trace: true  # temporary: why our own commands come back unreadable
   - id: gdo_van
     uart_num: 1
     tx_pin: GPIO32
@@ -227,6 +228,7 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
+    trace: true  # temporary: why our own commands come back unreadable
   - id: gdo_toy
     uart_num: 2
     tx_pin: GPIO33
@@ -234,6 +236,7 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
+    trace: true  # temporary: why our own commands come back unreadable
 
 # For a log of every command and packet, add 'trace: true' to a hub above.
 #
@@ -242,8 +245,8 @@ secplus_gdo:
 # "sent" is the rolling code; it goes up by one for every command sent.
 # The rest count since boot and should stay near 0:
 #   missed      a 5 minute status check found a change we weren't told about
-#   garbled     received bytes that weren't a readable packet
-#   damaged     a command of ours that didn't appear intact on the wire
+#   garbled     a message from the opener or a wall control that we couldn't read
+#   echo_bad    a command of ours we couldn't read back; the opener may still have read it
 #   unanswered  a status check the opener didn't answer
 #
 # The memory line is in bytes. "lowest" is the least free since boot, so it
@@ -261,7 +264,7 @@ interval:
             }
             gdo_bus_stats_t lost{};
             gdo_get_bus_stats(hub->handle(), &lost);
-            ESP_LOGI("doors", "%s: synced=%s door=%s light=%s sent=%u missed=%u garbled=%u damaged=%u unanswered=%u",
+            ESP_LOGI("doors", "%s: synced=%s door=%s light=%s sent=%u missed=%u garbled=%u echo_bad=%u unanswered=%u",
                      name, YESNO(s.synced), gdo_door_state_to_string(s.door), gdo_light_state_to_string(s.light),
                      (unsigned) s.rolling_code, (unsigned) lost.missed, (unsigned) lost.garbled,
                      (unsigned) lost.echo_lost, (unsigned) lost.polls_unanswered);
