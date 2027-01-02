@@ -12,8 +12,8 @@
 #   2 Van   | J201 / U201-202 | GPIO32  | GPIO39  | 1
 #   3 Toy   | J301 / U301-302 | GPIO33  | GPIO35  | 2
 #
-# GPIO5/13/16 are free on the carrier. The Olimex BUT1 (GPIO34) authorizes
-# WiFi setup over Bluetooth. The Olimex Ethernet pins are untouched.
+# GPIO5/13/16 are free on the carrier, and so is the Olimex BUT1 (GPIO34). The
+# Olimex Ethernet pins are untouched.
 substitutions:
   name: "garage-doors"
   friendly_name: "Garage Doors"
@@ -24,15 +24,12 @@ packages:
   willowbird-ota: !include
     file: common/cicd.yaml
   # Network. Pick exactly one (an ESP32 can't run Ethernet and WiFi together).
-  # WiFi for now, until the Ethernet run to the garage exists. Credentials go
-  # in over Improv via Bluetooth after pressing BUT1 (see improv_button below);
-  # the rescue-garage-doors captive portal is the backup. To go back to wired:
-  # comment out the wifi package and uncomment the ethernet line, flash once
-  # over WiFi OTA, then move the board to PoE.
-  network: !include
-    file: common/wifi-improv-ble.yaml
-    vars:
-      improv_authorizer: improv_button
+  # WiFi for now, until the Ethernet run to the garage exists. The board
+  # uses the login saved in its flash and has no hotspot; to change the login,
+  # see prototypes/garage-doors-wifi-setup.yaml. To go back to wired:
+  # comment out the wifi line and uncomment the ethernet line, flash once over
+  # WiFi OTA, then move the board to PoE.
+  network: !include common/wifi-saved-login.yaml
   # network: !include common/olimex-poe-iso-ethernet.yaml
 
 external_components:
@@ -40,15 +37,25 @@ external_components:
       type: git
       url: https://github.com/jbunting/esphome-gdo
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
-      # Pre-release pinned by hand: 2026.12.0 is the first version that builds on
-      # ESPHome 2026.12 (ESP-IDF 6). Renovate skips pre-releases, so move this to
-      # 2026.12.0 once it is released.
-      ref: 2026.12.0-rc1
+      # Pre-release pinned by hand. Renovate skips pre-releases, so move this to
+      # 2027.1.0 once it is released.
+      ref: 2027.1.0-rc2
     components: [secplus_gdo]
     refresh: 1d
 
 esphome:
   min_version: 2025.11.0
+  on_boot:
+    # After the hubs' setup() (800), before their first loop() starts gdolib.
+    # All three openers are Security+ 2.0. Without this gdolib spends its first
+    # 7.5 s probing for 1.0, where stray bytes can be taken for a 1.0 opener.
+    priority: 500
+    then:
+      - lambda: |-
+          for (auto *hub : {id(gdo_jeep), id(gdo_van), id(gdo_toy)}) {
+            if (hub->handle() != nullptr)
+              gdo_set_protocol(hub->handle(), GDO_PROTOCOL_SEC_PLUS_V2);
+          }
 
 esp32:
   board: esp32-poe-iso
@@ -58,10 +65,10 @@ esp32:
 
 # A classic ESP32 has exactly three UARTs and all three drive doors, so the
 # serial console is off (UART0 is remapped to door 1). Logs are still on the
-# API and the web UI. This also rules out Improv Serial, so WiFi is provisioned
-# over Improv via Bluetooth (see common/wifi-improv-ble.yaml). The first
-# flash over the Olimex USB port still works: the ROM bootloader runs before
-# UART0 is remapped. After that, update over OTA.
+# API and the web UI. This also rules out Improv Serial, so the WiFi
+# login goes in with prototypes/garage-doors-wifi-setup.yaml. Flashing over the
+# Olimex USB port always works: the ROM bootloader runs before UART0 is
+# remapped. Otherwise update over OTA.
 logger:
   baud_rate: 0
 
@@ -86,19 +93,39 @@ web_server:
 
 prometheus:
 
-# Olimex BUT1. Press it to allow WiFi setup over Bluetooth for 1 minute, so
-# nobody in Bluetooth range can point the doors at their own network while
-# the WiFi is down. GPIO34 is input-only with no internal pull; the Olimex
-# board pulls it up and the button pulls it low.
 binary_sensor:
-  - platform: gpio
-    id: improv_button
-    name: "Setup Button"
-    internal: true
-    pin:
-      number: GPIO34
-      inverted: true
-      mode: INPUT
+  # Obstruction comes from the opener's beam sensors. Motion comes from the wall
+  # control, so it only works on a door whose wall control has a motion sensor.
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_jeep
+    type: obstruction
+    name: Jeep Obstruction
+    device_class: problem
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_jeep
+    type: motion
+    name: Jeep Motion
+    device_class: motion
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_van
+    type: obstruction
+    name: Van Obstruction
+    device_class: problem
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_van
+    type: motion
+    name: Van Motion
+    device_class: motion
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_toy
+    type: obstruction
+    name: Toy Obstruction
+    device_class: problem
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_toy
+    type: motion
+    name: Toy Motion
+    device_class: motion
 
 sensor:
   - platform: uptime
@@ -107,6 +134,55 @@ sensor:
     web_server:
       sorting_group_id: info_group
       sorting_weight: 30
+
+  # The web page can't show a cover's position, so each door gets a sensor too.
+  # 100 = open, 0 = closed. Exactly 100 or 0 comes from the opener; anything
+  # between is estimated from the door's travel time and stays within 1-99.
+  - platform: template
+    name: "Jeep Position"
+    icon: mdi:garage-open-variant
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      gdo_status_t s;
+      auto *hub = id(gdo_jeep);
+      if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK ||
+          !s.synced || s.door_position < 0)
+        return {};
+      return roundf((10000 - s.door_position) / 100.0f);
+    filters:
+      - delta: 0.5  # whole percents, so this publishes only changes
+  - platform: template
+    name: "Van Position"
+    icon: mdi:garage-open-variant
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      gdo_status_t s;
+      auto *hub = id(gdo_van);
+      if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK ||
+          !s.synced || s.door_position < 0)
+        return {};
+      return roundf((10000 - s.door_position) / 100.0f);
+    filters:
+      - delta: 0.5  # whole percents, so this publishes only changes
+  - platform: template
+    name: "Toy Position"
+    icon: mdi:garage-open-variant
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      gdo_status_t s;
+      auto *hub = id(gdo_toy);
+      if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK ||
+          !s.synced || s.door_position < 0)
+        return {};
+      return roundf((10000 - s.door_position) / 100.0f);
+    filters:
+      - delta: 0.5  # whole percents, so this publishes only changes
 
 button:
   - platform: restart
@@ -144,32 +220,77 @@ secplus_gdo:
     rx_pin: GPIO36
     invert_tx: false
     invert_rx: true
+    status_poll_interval: 5min
   - id: gdo_van
     uart_num: 1
     tx_pin: GPIO32
     rx_pin: GPIO39
     invert_tx: false
     invert_rx: true
+    status_poll_interval: 5min
   - id: gdo_toy
     uart_num: 2
     tx_pin: GPIO33
     rx_pin: GPIO35
     invert_tx: false
     invert_rx: true
+    status_poll_interval: 5min
 
+# For a log of every command and packet, add 'trace: true' to a hub above.
+#
+# One status line per door. A synced door logs nothing by itself, not even on a
+# light press, so without this a healthy log looks the same as a dead one.
+# "sent" is the rolling code; it goes up by one for every command sent.
+# The rest count since boot and should stay near 0:
+#   missed      a 5 minute status check found a change we weren't told about
+#   garbled     a message from the opener or a wall control that we couldn't read
+#   unanswered  a status check the opener didn't answer
+#
+# The memory line is in bytes. "lowest" is the least free since boot, so it
+# catches the dip while the update check verifies GitHub's certificates. That
+# check fails with "PSA ... (decimal: -141)" when memory runs out.
+interval:
+  - interval: 1min
+    then:
+      - lambda: |-
+          auto report = [](const char *name, secplus_gdo::GDOHub *hub) {
+            gdo_status_t s;
+            if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK) {
+              ESP_LOGW("doors", "%s: driver not running", name);
+              return;
+            }
+            gdo_bus_stats_t lost{};
+            gdo_get_bus_stats(hub->handle(), &lost);
+            ESP_LOGI("doors", "%s: synced=%s door=%s light=%s sent=%u missed=%u garbled=%u unanswered=%u",
+                     name, YESNO(s.synced), gdo_door_state_to_string(s.door), gdo_light_state_to_string(s.light),
+                     (unsigned) s.rolling_code, (unsigned) lost.missed, (unsigned) lost.garbled,
+                     (unsigned) lost.polls_unanswered);
+          };
+          report("Jeep", id(gdo_jeep));
+          report("Van", id(gdo_van));
+          report("Toy", id(gdo_toy));
+          ESP_LOGI("memory", "free=%u largest_block=%u lowest=%u",
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_8BIT),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
+                   (unsigned) heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
+
+# assumed_state keeps both arrows on the web page usable on a partly open door.
 cover:
   - platform: secplus_gdo
     secplus_gdo_id: gdo_jeep
     name: Jeep
     device_class: garage
+    assumed_state: true
   - platform: secplus_gdo
     secplus_gdo_id: gdo_van
     name: Van
     device_class: garage
+    assumed_state: true
   - platform: secplus_gdo
     secplus_gdo_id: gdo_toy
     name: Toy
     device_class: garage
+    assumed_state: true
 
 light:
   - platform: secplus_gdo

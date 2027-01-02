@@ -1,0 +1,165 @@
+# TEMPORARY transmit test for the garage carrier board (garage-doors).
+#
+# Measures what each door's TX opto really puts on the bus, using that door's
+# own RX opto as the scope, and shows whether the opener answers.
+#
+# What it sends: gdolib's normal sync queries, on all three doors. While a door
+# is unsynced that is only "get status" (0x080), about four a second. If a door
+# syncs it also asks once for the openings count and the paired-device counts.
+# There are no cover, light or lock entities, so nothing here can send a door,
+# light or lock command. The protocol is forced to Security+ 2.0, so the
+# Security+ 1.0 probing the normal build does is skipped.
+#
+# Every 10 s each door logs totals since boot:
+#   tx pin     falling edges on the ESP32's own TX pin. About 50 per packet.
+#              0 or stuck = the firmware isn't sending. Climbing while "ours"
+#              stays 0 = the pin moves but the TX opto doesn't pull the bus low.
+#   ours       packets heard with our own client id: the echo of what we sent.
+#              0 = the TX stage isn't pulling the bus low enough to see.
+#   theirs     packets from the opener or wall control. Status is cmd 081.
+#              More than 0 with nobody pressing anything = the opener answers,
+#              so TX works.
+#   lows off   how much longer (+) or shorter (-) than 104 us per bit the
+#              bus-low pulses are, seen through the RX opto. The last line
+#              removes the RX opto's own error (needs received packets; press
+#              the wall LIGHT button if there are none).
+#
+# Flash:   scripts/push.sh ota prototypes/garage-doors-txtest.yaml garage-doors.local
+# Logs:    scripts/push.sh logs prototypes/garage-doors-txtest.yaml garage-doors.local
+# Go back: scripts/push.sh ota garage-door-controller garage-doors.local
+#
+# Lives in prototypes/ so CI never builds or releases it, and it skips the cicd
+# package, so it never self-updates. Delete it once the doors sync.
+substitutions:
+  name: "garage-doors"
+  friendly_name: "Garage Doors"
+
+packages:
+  willowbird-core: !include ../devices/common/core.yaml
+  network: !include ../devices/common/wifi-captive-portal.yaml
+
+ota:
+  - platform: esphome
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/jbunting/esphome-gdo
+      ref: 2026.12.0-rc2
+    components: [secplus_gdo]
+    refresh: 1d
+
+esphome:
+  min_version: 2025.11.0
+  includes:
+    - garage_tx_test.h
+  on_boot:
+    # After the hubs' setup() (800), before their first loop() starts gdolib.
+    priority: 500
+    then:
+      - lambda: |-
+          for (auto *hub : {id(gdo_jeep), id(gdo_van), id(gdo_toy)}) {
+            if (hub->handle() != nullptr)
+              gdo_set_protocol(hub->handle(), GDO_PROTOCOL_SEC_PLUS_V2);
+          }
+          gdo_tx_test::door1.watch_tx(GPIO_NUM_4);
+          gdo_tx_test::door2.watch_tx(GPIO_NUM_32);
+          gdo_tx_test::door3.watch_tx(GPIO_NUM_33);
+
+esp32:
+  board: esp32-poe-iso
+  framework:
+    type: esp-idf
+
+# All three UARTs drive doors, so there is no serial console.
+logger:
+  level: DEBUG
+  baud_rate: 0
+  # Hide the "Synced: false" lines; the summary says whether a door is synced.
+  logs:
+    secplus_gdo: WARN
+
+safe_mode:
+
+api:
+  encryption:
+
+web_server:
+  version: 3
+  port: 80
+  local: true
+  sorting_groups:
+    - id: info_group
+      name: "Device Information"
+      sorting_weight: 10
+    - id: device_control_group
+      name: "Device Controls"
+      sorting_weight: 20
+
+# Same pins and polarity as devices/garage-door-controller.yaml.
+secplus_gdo:
+  - id: gdo_jeep
+    uart_num: 0
+    tx_pin: GPIO4
+    rx_pin:
+      number: GPIO36
+      allow_other_uses: true
+    invert_tx: false
+    invert_rx: true
+  - id: gdo_van
+    uart_num: 1
+    tx_pin: GPIO32
+    rx_pin:
+      number: GPIO39
+      allow_other_uses: true
+    invert_tx: false
+    invert_rx: true
+  - id: gdo_toy
+    uart_num: 2
+    tx_pin: GPIO33
+    rx_pin:
+      number: GPIO35
+      allow_other_uses: true
+    invert_tx: false
+    invert_rx: true
+
+# A second listener on each RX pin, next to the UART (hence allow_other_uses).
+remote_receiver:
+  - id: rx_door1
+    pin:
+      number: GPIO36
+      allow_other_uses: true
+    filter: 3us
+    idle: 5ms
+    rmt_symbols: 128
+    receive_symbols: 128
+    on_raw:
+      - lambda: "gdo_tx_test::door1.feed(x, id(gdo_jeep)->handle());"
+  - id: rx_door2
+    pin:
+      number: GPIO39
+      allow_other_uses: true
+    filter: 3us
+    idle: 5ms
+    rmt_symbols: 128
+    receive_symbols: 128
+    on_raw:
+      - lambda: "gdo_tx_test::door2.feed(x, id(gdo_van)->handle());"
+  - id: rx_door3
+    pin:
+      number: GPIO35
+      allow_other_uses: true
+    filter: 3us
+    idle: 5ms
+    rmt_symbols: 128
+    receive_symbols: 128
+    on_raw:
+      - lambda: "gdo_tx_test::door3.feed(x, id(gdo_toy)->handle());"
+
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          gdo_tx_test::door1.report(id(gdo_jeep)->handle());
+          gdo_tx_test::door2.report(id(gdo_van)->handle());
+          gdo_tx_test::door3.report(id(gdo_toy)->handle());

@@ -1,0 +1,51 @@
+# Network: WiFi using only the login already saved in the device's flash.
+#
+# There is no hotspot, captive portal or Improv, so nothing on the device offers
+# WiFi setup. The login has to be put there first, over USB or by an earlier
+# build that could take one. See prototypes/garage-doors-wifi-setup.yaml.
+#
+# NEVER add ssid:/networks: here or in the device, not even a placeholder. With
+# a network in the config ESPHome looks for the saved login under a different
+# flash key, so it would ignore the one on the device and drop off the network.
+#
+# One of the network packages a device includes. Pick exactly one: an ESP32
+# can't run ethernet: and wifi: together.
+#
+# The including device must define the web_server sorting group "info_group".
+wifi:
+  # ESPHome refuses a wifi: block with no network, hotspot or way to set one up.
+  # dpp: (WiFi Easy Connect) is the one that meets this without a hotspot or
+  # Bluetooth. It isn't meant to be used: pairing needs a key that is made new at
+  # every boot and is only shown in the device's own log. An hour is longer than the
+  # 15 minute reboot timeout, so it never listens while a login is saved.
+  dpp:
+    timeout: 1h
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      icon: mdi:ip-network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 10
+    mac_address:
+      name: "MAC Address"
+      icon: mdi:network-outline
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 20
+    ssid:
+      name: "WiFi SSID"
+      icon: mdi:wifi
+      web_server:
+        sorting_group_id: info_group
+        sorting_weight: 25
+
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    web_server:
+      sorting_group_id: info_group
+      sorting_weight: 26

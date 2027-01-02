@@ -1,0 +1,44 @@
+# WiFi recovery for the garage controller (garage-doors).
+#
+# devices/garage-door-controller.yaml has no hotspot and its serial console is
+# off, so when the WiFi name or password changes, or the saved login is lost,
+# the new login goes in over USB with this build. It doesn't touch the doors:
+# their pins stay inputs, and the carrier's pull-ups keep the buses released.
+#
+#   1. Update wifi_ssid and wifi_password in the Bitwarden item
+#      "willowbird-devices", then run: rbw sync
+#   2. Connect the computer to the Olimex USB port and run:
+#        scripts/push.sh bootstrap garage-doors-wifi-setup /dev/cu.<port>
+#      If only the WiFi step fails, repeat it with:
+#        scripts/push.sh provision /dev/cu.<port>
+#   3. Once the board is on the new WiFi, put the normal build back over USB:
+#        scripts/push.sh flash garage-door-controller /dev/cu.<port>
+#
+# Don't erase the flash between steps 2 and 3; that wipes the login again.
+#
+# NEVER put the login in this file or in the normal one. Apart from leaking it,
+# ESPHome would keep it under a different flash key, and the normal build would
+# go back to the old login.
+#
+# Lives in prototypes/ so CI never builds or releases it, and it skips the cicd
+# package, so it never self-updates.
+substitutions:
+  name: "garage-doors"
+  friendly_name: "Garage Doors"
+
+packages:
+  willowbird-core: !include ../devices/common/core.yaml
+
+esp32:
+  board: esp32-poe-iso
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+
+improv_serial:
+
+ota:
+  - platform: esphome
