@@ -12,8 +12,8 @@
 #   2 Van   | J201 / U201-202 | GPIO32  | GPIO39  | 1
 #   3 Toy   | J301 / U301-302 | GPIO33  | GPIO35  | 2
 #
-# GPIO5/13/16 are free on the carrier. The Olimex BUT1 (GPIO34) authorizes
-# WiFi setup over Bluetooth. The Olimex Ethernet pins are untouched.
+# GPIO5/13/16 are free on the carrier, and so is the Olimex BUT1 (GPIO34). The
+# Olimex Ethernet pins are untouched.
 substitutions:
   name: "garage-doors"
   friendly_name: "Garage Doors"
@@ -25,14 +25,10 @@ packages:
     file: common/cicd.yaml
   # Network. Pick exactly one (an ESP32 can't run Ethernet and WiFi together).
   # WiFi for now, until the Ethernet run to the garage exists. Credentials go
-  # in over Improv via Bluetooth after pressing BUT1 (see improv_button below);
-  # the rescue-garage-doors captive portal is the backup. To go back to wired:
-  # comment out the wifi package and uncomment the ethernet line, flash once
-  # over WiFi OTA, then move the board to PoE.
-  network: !include
-    file: common/wifi-improv-ble.yaml
-    vars:
-      improv_authorizer: improv_button
+  # in through the rescue-garage-doors captive portal. To go back to wired:
+  # comment out the wifi line and uncomment the ethernet line, flash once over
+  # WiFi OTA, then move the board to PoE.
+  network: !include common/wifi-captive-portal.yaml
   # network: !include common/olimex-poe-iso-ethernet.yaml
 
 external_components:
@@ -69,7 +65,7 @@ esp32:
 # A classic ESP32 has exactly three UARTs and all three drive doors, so the
 # serial console is off (UART0 is remapped to door 1). Logs are still on the
 # API and the web UI. This also rules out Improv Serial, so WiFi is provisioned
-# over Improv via Bluetooth (see common/wifi-improv-ble.yaml). The first
+# through the captive portal (see common/wifi-captive-portal.yaml). The first
 # flash over the Olimex USB port still works: the ROM bootloader runs before
 # UART0 is remapped. After that, update over OTA.
 logger:
@@ -96,20 +92,7 @@ web_server:
 
 prometheus:
 
-# Olimex BUT1. Press it to allow WiFi setup over Bluetooth for 1 minute, so
-# nobody in Bluetooth range can point the doors at their own network while
-# the WiFi is down. GPIO34 is input-only with no internal pull; the Olimex
-# board pulls it up and the button pulls it low.
 binary_sensor:
-  - platform: gpio
-    id: improv_button
-    name: "Setup Button"
-    internal: true
-    pin:
-      number: GPIO34
-      inverted: true
-      mode: INPUT
-
   # Obstruction comes from the opener's beam sensors. Motion comes from the wall
   # control, so it only works on a door whose wall control has a motion sensor.
   - platform: secplus_gdo
