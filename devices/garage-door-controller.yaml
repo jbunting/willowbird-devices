@@ -39,7 +39,7 @@ external_components:
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
       # Pre-release pinned by hand. Renovate skips pre-releases, so move this to
       # 2027.1.0 once it is released.
-      ref: 2027.1.0-rc1
+      ref: 2027.1.0-rc2
     components: [secplus_gdo]
     refresh: 1d
 
