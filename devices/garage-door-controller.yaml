@@ -245,6 +245,10 @@ secplus_gdo:
 #   garbled     received bytes that weren't a readable packet
 #   damaged     a command of ours that didn't appear intact on the wire
 #   unanswered  a status check the opener didn't answer
+#
+# The memory line is in bytes. "lowest" is the least free since boot, so it
+# catches the dip while the update check verifies GitHub's certificates. That
+# check fails with "PSA ... (decimal: -141)" when memory runs out.
 interval:
   - interval: 1min
     then:
@@ -265,6 +269,10 @@ interval:
           report("Jeep", id(gdo_jeep));
           report("Van", id(gdo_van));
           report("Toy", id(gdo_toy));
+          ESP_LOGI("memory", "free=%u largest_block=%u lowest=%u",
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_8BIT),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
+                   (unsigned) heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
 
 # assumed_state keeps both arrows on the web page usable on a partly open door.
 cover:
