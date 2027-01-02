@@ -39,7 +39,7 @@ external_components:
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
       # Test pin: 2026.12.0-rc2 plus the fixes in esphome-gdo PR 7. Move this to
       # the release that contains them before merging.
-      ref: 11ae91ecb1e44d86658c0744080c658001c20094
+      ref: 7d5ab02f56a7cb4587070304e00ae8a190cb0a97
     components: [secplus_gdo]
     refresh: 1d
 
@@ -221,7 +221,6 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
-    trace: true  # temporary: why our own commands come back unreadable
   - id: gdo_van
     uart_num: 1
     tx_pin: GPIO32
@@ -229,7 +228,6 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
-    trace: true  # temporary: why our own commands come back unreadable
   - id: gdo_toy
     uart_num: 2
     tx_pin: GPIO33
@@ -237,17 +235,17 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
-    trace: true  # temporary: why our own commands come back unreadable
 
 # For a log of every command and packet, add 'trace: true' to a hub above.
 #
 # One status line per door. A synced door logs nothing by itself, not even on a
 # light press, so without this a healthy log looks the same as a dead one.
 # "sent" is the rolling code; it goes up by one for every command sent.
-# The rest count since boot and should stay near 0:
+# The rest count since boot. All but echo_bad should stay near 0:
 #   missed      a 5 minute status check found a change we weren't told about
 #   garbled     a message from the opener or a wall control that we couldn't read
-#   echo_bad    a command of ours we couldn't read back; the opener may still have read it
+#   echo_bad    a command of ours we couldn't read back; the openers still read it.
+#               Normal here, mostly on Jeep: the line is slow to rise after a long low
 #   unanswered  a status check the opener didn't answer
 #
 # The memory line is in bytes. "lowest" is the least free since boot, so it
