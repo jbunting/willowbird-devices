@@ -40,10 +40,9 @@ external_components:
       type: git
       url: https://github.com/jbunting/esphome-gdo
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
-      # Test pin: 2026.12.0-rc2 plus the sync, rolling
-      # code and plug swap fixes. Move this to the
-      # release that contains them before merging.
-      ref: 4ca64e614f06ed662665d754b3ef60882ae98303
+      # Test pin: 2026.12.0-rc2 plus the fixes in esphome-gdo PR 7. Move this to
+      # the release that contains them before merging.
+      ref: 5d9703876f19eb3916b98e27b779f34ec3d444a4
     components: [secplus_gdo]
     refresh: 1d
 
@@ -111,6 +110,39 @@ binary_sensor:
       inverted: true
       mode: INPUT
 
+  # Obstruction comes from the opener's beam sensors. Motion comes from the wall
+  # control, so it only works on a door whose wall control has a motion sensor.
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_jeep
+    type: obstruction
+    name: Jeep Obstruction
+    device_class: problem
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_jeep
+    type: motion
+    name: Jeep Motion
+    device_class: motion
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_van
+    type: obstruction
+    name: Van Obstruction
+    device_class: problem
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_van
+    type: motion
+    name: Van Motion
+    device_class: motion
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_toy
+    type: obstruction
+    name: Toy Obstruction
+    device_class: problem
+  - platform: secplus_gdo
+    secplus_gdo_id: gdo_toy
+    type: motion
+    name: Toy Motion
+    device_class: motion
+
 sensor:
   - platform: uptime
     name: "Uptime"
@@ -155,27 +187,32 @@ secplus_gdo:
     rx_pin: GPIO36
     invert_tx: false
     invert_rx: true
-    trace: true  # temporary: finding Jeep's pause
+    status_poll_interval: 5min
   - id: gdo_van
     uart_num: 1
     tx_pin: GPIO32
     rx_pin: GPIO39
     invert_tx: false
     invert_rx: true
-    trace: true  # temporary: finding Jeep's pause
+    status_poll_interval: 5min
   - id: gdo_toy
     uart_num: 2
     tx_pin: GPIO33
     rx_pin: GPIO35
     invert_tx: false
     invert_rx: true
-    trace: true  # temporary: finding Jeep's pause
+    status_poll_interval: 5min
 
 # For a log of every command and packet, add 'trace: true' to a hub above.
 #
 # One status line per door. A synced door logs nothing by itself, not even on a
 # light press, so without this a healthy log looks the same as a dead one.
 # "sent" is the rolling code; it goes up by one for every command sent.
+# The rest count since boot and should stay near 0:
+#   missed      a 5 minute status check found a change we weren't told about
+#   garbled     received bytes that weren't a readable packet
+#   damaged     a command of ours that didn't appear intact on the wire
+#   unanswered  a status check the opener didn't answer
 interval:
   - interval: 1min
     then:
@@ -186,9 +223,12 @@ interval:
               ESP_LOGW("doors", "%s: driver not running", name);
               return;
             }
-            ESP_LOGI("doors", "%s: synced=%s door=%s light=%s sent=%u", name, YESNO(s.synced),
-                     gdo_door_state_to_string(s.door), gdo_light_state_to_string(s.light),
-                     (unsigned) s.rolling_code);
+            gdo_bus_stats_t lost{};
+            gdo_get_bus_stats(hub->handle(), &lost);
+            ESP_LOGI("doors", "%s: synced=%s door=%s light=%s sent=%u missed=%u garbled=%u damaged=%u unanswered=%u",
+                     name, YESNO(s.synced), gdo_door_state_to_string(s.door), gdo_light_state_to_string(s.light),
+                     (unsigned) s.rolling_code, (unsigned) lost.missed, (unsigned) lost.garbled,
+                     (unsigned) lost.echo_lost, (unsigned) lost.polls_unanswered);
           };
           report("Jeep", id(gdo_jeep));
           report("Van", id(gdo_van));
