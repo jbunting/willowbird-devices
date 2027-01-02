@@ -39,7 +39,8 @@ external_components:
       # renovate: datasource=github-releases depName=jbunting/esphome-gdo
       # Pre-release pinned by hand. Renovate skips pre-releases, so move this to
       # 2027.1.0 once it is released.
-      ref: 2027.1.0-rc1
+      # TEST PIN, not for main: gdolib with the upstream fixes merged in.
+      ref: 1ae2ed87dd52c5d3e2efdfa87594d723684ba4e4
     components: [secplus_gdo]
     refresh: 1d
 
@@ -221,6 +222,7 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
+    trace: true
   - id: gdo_van
     uart_num: 1
     tx_pin: GPIO32
@@ -228,6 +230,7 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
+    trace: true
   - id: gdo_toy
     uart_num: 2
     tx_pin: GPIO33
@@ -235,6 +238,7 @@ secplus_gdo:
     invert_tx: false
     invert_rx: true
     status_poll_interval: 5min
+    trace: true
 
 # For a log of every command and packet, add 'trace: true' to a hub above.
 #
