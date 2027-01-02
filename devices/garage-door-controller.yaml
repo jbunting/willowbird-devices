@@ -24,11 +24,12 @@ packages:
   willowbird-ota: !include
     file: common/cicd.yaml
   # Network. Pick exactly one (an ESP32 can't run Ethernet and WiFi together).
-  # WiFi for now, until the Ethernet run to the garage exists. Credentials go
-  # in through the rescue-garage-doors captive portal. To go back to wired:
+  # WiFi for now, until the Ethernet run to the garage exists. The board
+  # uses the login saved in its flash and has no hotspot; to change the login,
+  # see prototypes/garage-doors-wifi-setup.yaml. To go back to wired:
   # comment out the wifi line and uncomment the ethernet line, flash once over
   # WiFi OTA, then move the board to PoE.
-  network: !include common/wifi-captive-portal.yaml
+  network: !include common/wifi-saved-login.yaml
   # network: !include common/olimex-poe-iso-ethernet.yaml
 
 external_components:
@@ -64,10 +65,10 @@ esp32:
 
 # A classic ESP32 has exactly three UARTs and all three drive doors, so the
 # serial console is off (UART0 is remapped to door 1). Logs are still on the
-# API and the web UI. This also rules out Improv Serial, so WiFi is provisioned
-# through the captive portal (see common/wifi-captive-portal.yaml). The first
-# flash over the Olimex USB port still works: the ROM bootloader runs before
-# UART0 is remapped. After that, update over OTA.
+# API and the web UI. This also rules out Improv Serial, so the WiFi
+# login goes in with prototypes/garage-doors-wifi-setup.yaml. Flashing over the
+# Olimex USB port always works: the ROM bootloader runs before UART0 is
+# remapped. Otherwise update over OTA.
 logger:
   baud_rate: 0
 
