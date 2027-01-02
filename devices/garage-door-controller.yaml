@@ -151,6 +151,55 @@ sensor:
       sorting_group_id: info_group
       sorting_weight: 30
 
+  # The web page can't show a cover's position, so each door gets a sensor too.
+  # 100 = open, 0 = closed. Exactly 100 or 0 comes from the opener; anything
+  # between is estimated from the door's travel time and stays within 1-99.
+  - platform: template
+    name: "Jeep Position"
+    icon: mdi:garage-open-variant
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      gdo_status_t s;
+      auto *hub = id(gdo_jeep);
+      if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK ||
+          !s.synced || s.door_position < 0)
+        return {};
+      return roundf((10000 - s.door_position) / 100.0f);
+    filters:
+      - delta: 0.5  # whole percents, so this publishes only changes
+  - platform: template
+    name: "Van Position"
+    icon: mdi:garage-open-variant
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      gdo_status_t s;
+      auto *hub = id(gdo_van);
+      if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK ||
+          !s.synced || s.door_position < 0)
+        return {};
+      return roundf((10000 - s.door_position) / 100.0f);
+    filters:
+      - delta: 0.5  # whole percents, so this publishes only changes
+  - platform: template
+    name: "Toy Position"
+    icon: mdi:garage-open-variant
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      gdo_status_t s;
+      auto *hub = id(gdo_toy);
+      if (hub->handle() == nullptr || gdo_get_status(hub->handle(), &s) != ESP_OK ||
+          !s.synced || s.door_position < 0)
+        return {};
+      return roundf((10000 - s.door_position) / 100.0f);
+    filters:
+      - delta: 0.5  # whole percents, so this publishes only changes
+
 button:
   - platform: restart
     name: "Restart"
